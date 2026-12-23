@@ -117,4 +117,68 @@ if archivo_1 and archivo_2:
     if st.button("Ejecutar Auditoría", type="primary", disabled=not misma_cantidad):
         with st.spinner("Comparando registros..."):
             claves_1 = construir_clave(df1, cols_1, quitar_simbolos, quitar_ceros_izq)
-            claves_2 = construir_clave(df2, cols_2, quitar_sim
+            claves_2 = construir_clave(df2, cols_2, quitar_simbolos, quitar_ceros_izq)
+
+            set_claves_2 = {k for k in claves_2 if k.replace("|", "").strip() != ""}
+            set_claves_1 = {k for k in claves_1 if k.replace("|", "").strip() != ""}
+
+            encontrado_en_2 = claves_1.apply(lambda k: k.replace("|", "").strip() != "" and k in set_claves_2)
+            encontrado_en_1 = claves_2.apply(lambda k: k.replace("|", "").strip() != "" and k in set_claves_1)
+
+            df_faltantes = df1[~encontrado_en_2].copy()
+            df_encontradas = df1[encontrado_en_2].copy()
+            df_solo_en_2 = df2[~encontrado_en_1].copy()
+
+        total = len(df1)
+        n_encontradas = len(df_encontradas)
+        n_faltantes = len(df_faltantes)
+        porcentaje = (n_encontradas / total * 100) if total > 0 else 0
+
+        st.divider()
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Total líneas Archivo 1", total)
+        m2.metric("Encontradas en Archivo 2", n_encontradas)
+        m3.metric("NO encontradas", n_faltantes)
+        m4.metric("% Coincidencia", f"{porcentaje:.1f}%")
+
+        tab1, tab2 = st.tabs([
+            f"Faltantes en Archivo 2 ({n_faltantes})",
+            f"Solo en Archivo 2 ({len(df_solo_en_2)})"
+        ])
+
+        with tab1:
+            if n_faltantes == 0:
+                st.success("Todas las líneas del Archivo 1 fueron encontradas en el Archivo 2.")
+            else:
+                st.dataframe(df_faltantes, use_container_width=True)
+
+        with tab2:
+            if len(df_solo_en_2) == 0:
+                st.info("No hay líneas adicionales exclusivas en el Archivo 2.")
+            else:
+                st.dataframe(df_solo_en_2, use_container_width=True)
+
+        # Generar reporte descargable en Excel
+        buffer = io.BytesIO()
+        with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
+            resumen_df = pd.DataFrame({
+                "Métrica": [
+                    "Total líneas Archivo 1",
+                    "Encontradas en Archivo 2",
+                    "No encontradas en Archivo 2",
+                    "% Coincidencia",
+                    "Líneas presentes solo en Archivo 2"
+                ],
+                "Valor": [total, n_encontradas, n_faltantes, f"{porcentaje:.1f}%", len(df_solo_en_2)]
+            })
+            resumen_df.to_excel(writer, sheet_name="Resumen", index=False)
+            df_faltantes.to_excel(writer, sheet_name="No Encontradas", index=False)
+            df_encontradas.to_excel(writer, sheet_name="Encontradas", index=False)
+            df_solo_en_2.to_excel(writer, sheet_name="Solo en Archivo 2", index=False)
+
+        st.download_button(
+            label="Descargar Reporte de Auditoría (.xlsx)",
+            data=buffer.getvalue(),
+            file_name="reporte_auditoria_excel.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )

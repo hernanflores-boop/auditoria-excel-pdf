@@ -56,7 +56,7 @@ def extraer_madre_pzd3(raw_bytes: bytes, nombre_hoja: str) -> pd.DataFrame:
     fila_hdr = None
     col_map = {}
     for r in range(1, min(40, ws.max_row + 1)):
-         textos = [str(ws.cell(r, c).value or "").strip().upper() for c in range(1, min(16, ws.max_column + 1))]
+        textos = [str(ws.cell(r, c).value or "").strip().upper() for c in range(1, min(16, ws.max_column + 1))]
         if "FOLIO" in textos and any("HABER" in t for t in textos):
             fila_hdr = r
             col_map["fecha"] = next((i + 1 for i, t in enumerate(textos) if "FECHA" in t), 2)
@@ -124,7 +124,6 @@ def extraer_detalle_rendicion(raw_bytes: bytes, nombre_hoja: str) -> pd.DataFram
     wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True)
     ws = wb[nombre_hoja]
 
-    # Ubicar inicio de datos debajo del encabezado 'MONTO EN $' / 'TIPO (FACTURA...)'
     fila_inicio = 4
     for r in range(1, min(15, ws.max_row + 1)):
         fila_txt = " ".join(str(ws.cell(r, c).value or "").upper() for c in range(1, 13))
@@ -140,11 +139,9 @@ def extraer_detalle_rendicion(raw_bytes: bytes, nombre_hoja: str) -> pd.DataFram
         col_a = ws.cell(r, 1).value
         txt_a = str(col_a).strip() if col_a is not None else ""
 
-        # Detener lectura al llegar al TOTAL final o a la tabla referencial PLAN DE CUENTAS
         if txt_a.upper().startswith("PLAN DE CUENTAS") or txt_a.upper() == "TOTAL":
             break
 
-        # Las filas con texto en Columna A son las franjas de color por persona o sección
         if txt_a != "" and not txt_a.replace(".0", "").isdigit():
             bloque_actual = txt_a
             egreso_propagado = None
@@ -266,7 +263,6 @@ if arch_conc and arch_rend:
         st.error("No se encontró la estructura esperada de columnas en una de las hojas seleccionadas.")
         st.stop()
 
-    # Filtro opcional por Columna G (Tipo)
     tipos_g = sorted(t for t in df_det["Col_G_Tipo"].unique() if t != "")
     with st.expander("Filtros opcionales (Columna G: Tipo y Tolerancia)", expanded=False):
         f_col1, f_col2 = st.columns([3, 1])
@@ -280,7 +276,6 @@ if arch_conc and arch_rend:
     df_det_uso = df_det[df_det["Col_G_Tipo"].isin(tipos_sel)].copy()
 
     if st.button("Ejecutar Auditoría PZD3 vs DETALLE", type="primary"):
-        # 1. Detectar pares anulados en PROGRAMA PZD3 ("ANULA EGRESO XXXX")
         anulados_por = {}
         anula_a = {}
         folios_presentes = set(df_madre["Folio"].tolist())
@@ -293,7 +288,6 @@ if arch_conc and arch_rend:
                         anulados_por[f_obj] = int(r_m["Folio"])
                         anula_a[int(r_m["Folio"])] = f_obj
 
-        # 2. Agrupar DETALLE por Folio_Egreso propagado
         det_usadas = set()
         agrup_folio = df_det_uso[df_det_uso["Folio_Egreso"].notna()].groupby("Folio_Egreso")
 
@@ -365,7 +359,6 @@ if arch_conc and arch_rend:
         df_res["Diferencia"] = dif_monto
         df_res["Ubicacion_DETALLE"] = detalle_filas
 
-        # 3. Buscar posibles sumas entre líneas de DETALLE sin folio usado
         for idx_m, r_m in df_res[df_res["Estado_Auditoria"] == "NO ENCONTRADO en DETALLE"].iterrows():
             disp = df_det_uso[~df_det_uso.index.isin(det_usadas)]
             if disp.empty:
